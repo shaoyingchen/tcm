@@ -1,0 +1,35 @@
+RS232/RS485 Modbus
+LF CR
+GS
+16.8 g
+LF  CR
+-16.8 g
+16.8  LF CR
+16.8  LF
++ 00016,8 g  LF  CR
+CRC16
+100 g
+200 g
+500 g
+5*10^2=500g
+1000g
+1*10^3=1000g
+2000g
+2*10^3=2000g
+10kg
+20kg
+50kg
+100kg
+200kg
+500kg
+RS232
+Zero-L
+Baud96(
+100.000g      |
+100.000g
+G_20200316164643
+.jpg
+commondata
+<eyJoZGlkIjoiMzIyNzYwN2UzOWVkYmE0YTk1ZTVkODY1Y2Q0OWYzYWEifQ==
+PMingLiU
+CompObj

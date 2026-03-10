@@ -1,0 +1,176 @@
+RS232/RS485 Modbus
+FORM 0/2/3/4/5
+FORM 0
+HEAD1
+HEAD2
+DATA
+UNIT
+LF CR
+US
+OVV
+GS
+16.8 g
+ST,     NT ,   + 16.8
+LF  CR
+FORM 2
+8.610000=
+2
+-16.8 g
+8.61000-=
+FORM 3
+16.8  LF CR
+FORM 4
+16.8  LF
+FORM 5
++ 00016,8 g  LF  CR
+Modbus
+FORM 1
+9600
+CRC16
+0x01
+0x03
+0x00
+0x02
+0xc4
+0x0b
+0x04
+X1 X2 X3 X4
+01 03 00 00 00 02 c4 0b
+01 03 04 00 00 4E 20 CE 4B
+0x00004E20(
+)  ===>
+20,000(
+20000
+0x10
+0x06
+0xa6
+0x36
+0xE1
+0xC8
+01 10 00 06 00 01 02 00 00 a6 36
+01 10 00 06 00 01 E1 C8
+0x07
+0xa7
+0xe7
+0xB0
+0x08
+01 10 00 07 00 01 02 00 00 a7 e7
+01 10 00 07 00 01 B0 08
+BB*(10^AA),
+100 g
+01 10 00 08 00 01 02 02 01 67 B8
+200 g
+01 10 00 08 00 01 02 02 02 27 B9
+500 g
+01 10 00 08 00 01 02 02 05 66 7B
+02 05
+5*10^2=500g
+1000g
+01 10 00 08 00 01 02 03 01 66 28
+03 01
+1*10^3=1000g
+2000g
+01 10 00 08 00 01 02 03 02 26 29
+03 02
+2*10^3=2000g
+10kg
+01 10 00 08 00 01 02 04 01 64 18
+20kg
+01 10 00 08 00 01 02 04 02 24 19
+50kg
+01 10 00 08 00 01 02 04 05 65 D8
+100kg
+01 10 00 08 00 01 02 05 01 65 88
+200kg
+01 10 00 08 00 01 02 05 02 25 89
+500kg
+01 10 00 08 00 01 02 05 05 64 48
+RS232
+3.0d
+Zero-L
+Baud96(
+form0
+form0/ form1/ form2/ form3/ form4/ form5
+00886-05-5918512
+400-085-2898
+RS485 Modbus RTU
+1   |
+|-----------|--------------------------------------------------|
+|     M0    |                                                  |
+|   [MOV 0]-[-> D101]   //
+D101
+|
+|   [MOV D1]-[-> D100]   //
+D100
+2   |
+D0*65536
+|   [MOV D0]-[-> D103]   //
+D103
+|   [MOV 0]-[-> D102]    //
+D102
+3   |
+D100-D101 + D102-D103
+| [DADD D100 D102 D104]  //
+D104-D105                  |
+4   |
+|   [FLT D104 D106]      //
+D104-D105
+D106-D107 |
+5   |
+1000.0
+| [DMOV 1000.0]-[-> D110] //
+D110-D111 |
+6   |
+D106-D107 / D110-D111                 |
+| [EDIV D106 D110 D108]  //
+D108-D109
+100.000g      |
+1000
+100.000g
+= D1 / 1000
+D1
+[MOV 0]
+[MOV D1]
+D100-D101
+[MOV D0]
+D102-D103
+[DADD]
+[FLT]
+D106-D107
+[DMOV]
+D110-D111
+[EDIV]
+100000
+100.000
+88888888
+G_20200316164643
+Adobe Photoshop
+Adobe Photoshop CS
+C:\Users\Administrator\Desktop\
+.jpg
+Char
+2 Char
+BNI-A+B
+commondata
+<eyJoZGlkIjoiMzIyNzYwN2UzOWVkYmE0YTk1ZTVkODY1Y2Q0OWYzYWEifQ==
+Unknown
+Times New Roman
+Symbol
+Arial
+SimHei
+Arial Black
+SimSun
+Arial Narrow
+PMingLiU
+Calibri
+Cambria
+Cambria Math
+14171
+china
+Root Entry
+Data
+1Table
+WordDocument
+SummaryInformation
+DocumentSummaryInformation
+CompObj
