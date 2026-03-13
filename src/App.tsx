@@ -61,6 +61,12 @@ interface MaterialFormRow {
   actual: string;
 }
 
+interface BatchOrderSigner {
+  drafter: string;
+  reviewer: string;
+  receiver: string;
+}
+
 type ThemeMode = "dark" | "light" | "system";
 
 const STEP_DEFS: StepItem[] = [
@@ -87,6 +93,22 @@ const FORMULA_ROWS = [
   { name: "荆芥", prescription: 80, standard: 10.0 },
   { name: "淡竹叶", prescription: 80, standard: 10.0 },
 ];
+
+const BATCH_ORDER_TABLE = {
+  title: "舒筋活络水凝胶贴剂批生产指令",
+  productName: "舒筋活络水凝胶贴剂",
+  issuerDept: "公司生产部",
+  receiverDept: "凝胶剂生产车间",
+  spec: "15*10cm",
+  output: "10片",
+  recordCopies: "1",
+} as const;
+
+const INITIAL_BATCH_ORDER_SIGNER: BatchOrderSigner = {
+  drafter: "",
+  reviewer: "",
+  receiver: "",
+};
 
 const HISTORY_DATA: HistoryItem[] = [
   { id: "EXP-20260302-01", name: "银翘解毒丸 批次A", date: "2026-03-02", result: "成功" },
@@ -169,6 +191,7 @@ function App() {
   const [doseKnowledgeSummary, setDoseKnowledgeSummary] = useState<DoseKnowledgeSummary>(EMPTY_DOSE_KNOWLEDGE_SUMMARY);
   const [monitoredWeights, setMonitoredWeights] = useState<Record<string, number>>({});
   const [materialFormRows, setMaterialFormRows] = useState<MaterialFormRow[]>(buildInitialMaterialRows);
+  const [batchOrderSigner, setBatchOrderSigner] = useState<BatchOrderSigner>(INITIAL_BATCH_ORDER_SIGNER);
   const [stepRecords, setStepRecords] = useState<Record<number, StepRecord>>(buildInitialStepRecords);
   const [logs, setLogs] = useState<LogEntry[]>(buildInitialLogs);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -182,6 +205,12 @@ function App() {
   const progress = useMemo(() => Math.round((currentStep / STEP_DEFS.length) * 100), [currentStep]);
   const resolvedTheme = themeMode === "system" ? (systemPrefersLight ? "light" : "dark") : themeMode;
   const isLightTheme = resolvedTheme === "light";
+  const isTempHumidityConnected = Number.isFinite(sensorData.temperature) && Number.isFinite(sensorData.humidity);
+  const isScannerConnected = false;
+  const isWeightMonitorConfigured =
+    monitorConfig.weightSource === "rs232"
+      ? Boolean(String(monitorConfig.scalePort || "").trim())
+      : Boolean(String(monitorConfig.weightFolder || "").trim()) || Boolean(String(monitorRealtime?.weightFilePath || "").trim());
 
   React.useEffect(() => {
     const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -520,34 +549,6 @@ function App() {
     return Number(rec?.targetWeight ?? fallback);
   }
 
-  function updateRecommendedDose(rowName: string, value: string) {
-    if (!recommendedBatch) {
-      return;
-    }
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
-      return;
-    }
-    setRecommendedBatch((prev) => {
-      if (!prev) {
-        return prev;
-      }
-      return {
-        ...prev,
-        materials: prev.materials.map((m) => {
-          if (normalizeHerbName(m.name) === rowName || m.name === rowName) {
-            return {
-              ...m,
-              targetWeight: parsed,
-              actualWeight: parsed,
-            };
-          }
-          return m;
-        }),
-      };
-    });
-  }
-
   function confirmRecommendedDoseAndStart() {
     if (!recommendedBatch) {
       addLog("当前无推荐用量可确认");
@@ -582,6 +583,7 @@ function App() {
     setPendingDoseConfirmation(false);
     setSensorData({ ...INITIAL_SENSOR_DATA });
     setMaterialFormRows(buildInitialMaterialRows());
+    setBatchOrderSigner(INITIAL_BATCH_ORDER_SIGNER);
     setStepRecords(buildInitialStepRecords());
     setShowHistory(false);
     setShowExportModal(false);
@@ -593,52 +595,130 @@ function App() {
     if (!recommendedBatch) {
       return null;
     }
+
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    const currentDateCode = `${year}-${month}-${day}`;
+    const currentDateCn = `${year}年${month}月${day}日`;
+    const currentBatchNo = `SNJ${String(year).slice(-2)}${month}${day}`;
+    const currentHumidity = `${sensorData.humidity.toFixed(1)}%`;
+    const currentTemperature = `${sensorData.temperature.toFixed(1)}℃`;
+
     return (
       <section className="mt-4 rounded-3xl border border-blue-500/30 bg-slate-900/70 p-5 shadow-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-bold text-blue-300">AI 推荐用量（银翘解毒丸）</h3>
-          <span className="text-xs text-slate-400">来源: {recommendedBatch.llmSource || "openai"}</span>
-        </div>
-        <div className="mb-3 grid grid-cols-4 gap-2 text-xs text-slate-300">
-          <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-2">品名: {recommendedBatch.productName}</div>
-          <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-2">编号: {recommendedBatch.batchNo}</div>
-          <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-2">理论生产量: {recommendedBatch.spec}</div>
-          <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-2">日期: {recommendedBatch.productionDate}</div>
-        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse">
-            <thead>
-              <tr className="bg-blue-500/20 text-blue-200">
-                <th className="border border-slate-700 px-2 py-2 text-left text-xs">原料名称</th>
-                <th className="border border-slate-700 px-2 py-2 text-left text-xs">处方量(g)</th>
-                <th className="border border-slate-700 px-2 py-2 text-left text-xs">标准量(g)</th>
-                <th className="border border-slate-700 px-2 py-2 text-left text-xs">推荐量(g)</th>
-              </tr>
-            </thead>
+          <table className="w-full min-w-[920px] border-collapse">
             <tbody>
-              {FORMULA_ROWS.map((row) => {
-                const recommended = getRecommendedTargetWeight(row.name, row.standard);
-                return (
-                  <tr key={row.name} className="text-slate-200">
-                    <td className="border border-slate-700 px-2 py-2 text-sm">{row.name}</td>
-                    <td className="border border-slate-700 px-2 py-2 text-sm">{row.prescription}</td>
-                    <td className="border border-slate-700 px-2 py-2 text-sm">{row.standard.toFixed(2)}</td>
-                    <td className="border border-slate-700 px-2 py-1 text-sm">
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={recommended.toFixed(2)}
-                        onChange={(e) => updateRecommendedDose(row.name, e.target.value)}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-emerald-300 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
+              <tr className="bg-blue-500/20">
+                <th colSpan={6} className="border border-slate-700 px-2 py-3 text-center text-base font-bold text-black">
+                  {BATCH_ORDER_TABLE.title}
+                </th>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">生产指令单号</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {`REC-SNJ-${currentDateCode}`}
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">产品名称</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.productName}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">开始生产日期</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {currentDateCn}
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">限定完成日期</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {currentDateCn}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">发放部门</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.issuerDept}
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">发送至</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.receiverDept}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">产品规格</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.spec}
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">产品批号</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {currentBatchNo}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">产量</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.output}
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">批生产记录份数</th>
+                <td colSpan={2} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {BATCH_ORDER_TABLE.recordCopies}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th colSpan={6} className="border border-slate-700 bg-blue-500/20 px-3 py-2 text-left text-sm font-semibold">
+                  相关生产技术参数：
+                </th>
+              </tr>
+              <tr className="text-slate-200">
+                <th colSpan={3} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  操作间相对湿度
+                </th>
+                <td colSpan={3} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {currentHumidity}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th colSpan={3} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  操作间温度
+                </th>
+                <td colSpan={3} className="border border-slate-700 px-2 py-2 text-center text-sm">
+                  {currentTemperature}
+                </td>
+              </tr>
+              <tr className="text-slate-200">
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">起草人</th>
+                <td className="border border-slate-700 px-2 py-1 text-sm">
+                  <input
+                    value={batchOrderSigner.drafter}
+                    onChange={(e) => setBatchOrderSigner((prev) => ({ ...prev, drafter: e.target.value }))}
+                    placeholder="请输入"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-center text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">审核签发人</th>
+                <td className="border border-slate-700 px-2 py-1 text-sm">
+                  <input
+                    value={batchOrderSigner.reviewer}
+                    onChange={(e) => setBatchOrderSigner((prev) => ({ ...prev, reviewer: e.target.value }))}
+                    placeholder="请输入"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-center text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </td>
+                <th className="border border-slate-700 px-2 py-2 text-center text-sm">接收人</th>
+                <td className="border border-slate-700 px-2 py-1 text-sm">
+                  <input
+                    value={batchOrderSigner.receiver}
+                    onChange={(e) => setBatchOrderSigner((prev) => ({ ...prev, receiver: e.target.value }))}
+                    placeholder="请输入"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-center text-sm text-slate-100 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
-        {recommendedBatch.llmNote && <p className="mt-3 text-xs text-slate-400">{recommendedBatch.llmNote}</p>}
         {!experimentStarted && (
           <div className="mt-4 flex justify-end gap-2">
             <button
@@ -646,14 +726,14 @@ function App() {
               disabled={isLlmLoading}
               className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2 text-sm text-slate-200 transition hover:bg-slate-700"
             >
-              {isLlmLoading ? "生成中..." : "不合理，重新生成"}
+              {isLlmLoading ? "生成中..." : "重新生成批生产指令"}
             </button>
             <button
               onClick={confirmRecommendedDoseAndStart}
               disabled={isLlmLoading}
               className="rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-400"
             >
-              确认推荐用量并进入第一步
+              确认批生产指令并进入第一步
             </button>
           </div>
         )}
@@ -1095,23 +1175,38 @@ function App() {
                   <h3 className="text-base font-bold text-slate-100">初始化实时采集</h3>
                   <span className="rounded-full border border-emerald-500/30 bg-emerald-500/20 px-3 py-1 text-xs text-emerald-300">启动前采集</span>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-2xl border border-orange-500/30 bg-orange-500/10 p-4"><div className="text-xs text-slate-400">当前温度</div><div className="mt-1 text-3xl font-bold text-orange-300">{sensorData.temperature.toFixed(1)}℃</div></div>
                   <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4"><div className="text-xs text-slate-400">当前湿度</div><div className="mt-1 text-3xl font-bold text-blue-300">{sensorData.humidity.toFixed(1)}%</div></div>
-                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"><div className="text-xs text-slate-400">当前 pH</div><div className="mt-1 text-3xl font-bold text-emerald-300">{sensorData.ph.toFixed(2)}</div></div>
                 </div>
                 <div className="mt-3 rounded-xl border border-slate-700 bg-slate-800/40 p-3 text-xs text-slate-400">
-                  <div>pH监控文件: {monitorRealtime?.phFilePath || "未配置或未检测到 Excel 文件"}</div>
-                  <div className="mt-1">药品重量来源: {monitorConfig.weightSource === "rs232" ? "RS232串口实时读取" : "Excel文件监控"}</div>
-                  <div className="mt-1">药品重量监控文件/串口: {monitorRealtime?.weightFilePath || "未配置"}</div>
-                  {monitorConfig.weightSource === "rs232" ? (
-                    <div className="mt-1">
-                      串口状态: {monitorRealtime?.scaleState || "-"}
-                      {monitorRealtime?.scaleError ? `（${monitorRealtime.scaleError}）` : ""}
+                  <div>
+                    温湿度计连接检测:{" "}
+                    <span className={isTempHumidityConnected ? "text-emerald-300" : "text-rose-300"}>
+                      {isTempHumidityConnected
+                        ? `已连接（${sensorData.temperature.toFixed(1)}℃ / ${sensorData.humidity.toFixed(1)}%）`
+                        : "未连接"}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    扫码设备连接检测:{" "}
+                    <span className={isScannerConnected ? "text-emerald-300" : "text-rose-300"}>
+                      {isScannerConnected ? "已连接" : "未连接（当前未配置扫码设备）"}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    药品重量监控文件/串口配置检测:{" "}
+                    <span className={isWeightMonitorConfigured ? "text-emerald-300" : "text-rose-300"}>
+                      {isWeightMonitorConfigured ? "已配置" : "未配置"}
+                    </span>
+                  </div>
+                  {monitorConfig.weightSource === "rs232" && monitorRealtime?.scaleState ? (
+                    <div className="mt-1 text-slate-500">
+                      串口状态: {monitorRealtime.scaleState}
+                      {monitorRealtime.scaleError ? `（${monitorRealtime.scaleError}）` : ""}
                     </div>
                   ) : null}
                 </div>
-                <p className="mt-4 text-sm text-slate-400">点击顶部“启动实验”后，会调用大模型推理最合理药剂用量并自动进入第一步。</p>
                 {renderRecommendedTable()}
               </section>
             ) : currentStep === 3 ? (
